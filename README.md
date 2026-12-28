@@ -106,6 +106,21 @@ languages/<name>/
 
 ---
 
+## Swift
+
+Use `repokit --language swift` for a library package, or
+`repokit --language swift --app` for a package with a thin iOS app. An empty
+directory is scaffolded; an existing app profile must already have both a
+root `Package.swift` and an Xcode project. The app profile tests its workspace
+on an iOS simulator. The choice is saved in `.repokit` for subsequent runs.
+
+A generated app uses a placeholder `com.example` bundle identifier. Set your
+own identifier and signing team in its Xcode configurations before installing
+it on a device. Existing `swift-package` and `swift-app` profiles continue to
+work.
+
+---
+
 ## Bash
 
 **What repokit sets up:**

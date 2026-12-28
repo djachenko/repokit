@@ -1,0 +1,178 @@
+name: Swift app IPA release
+
+on:
+  workflow_call:
+    inputs:
+      app_name:
+        description: App name used in the IPA filename and artifact
+        required: true
+        type: string
+      version_script:
+        description: Script that plans releases and writes release notes
+        required: false
+        type: string
+        default: scripts/release.py
+      prepare_script:
+        description: Script that creates the release commit and bundle
+        required: false
+        type: string
+        default: scripts/prepare-release.sh
+      build_script:
+        description: Script that builds and validates the unsigned IPA
+        required: false
+        type: string
+        default: scripts/build-release-ipa.sh
+      publish_script:
+        description: Script that publishes the release with its IPA
+        required: false
+        type: string
+        default: scripts/publish_ipa.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.repository }}-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.plan.outputs.released }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cocogitto/cocogitto-action@v4.2.0
+        with:
+          install-only: true
+      - name: Plan release
+        id: plan
+        env:
+          VERSION_SCRIPT: ${{ inputs.version_script }}
+        run: python3 "$VERSION_SCRIPT" --notes "$RUNNER_TEMP/release-notes.md"
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.released == 'true'
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    runs-on: macos-26-intel
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    outputs:
+      sha: ${{ steps.prepare.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+      - name: Prepare release commit
+        id: prepare
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          BASE_SHA: ${{ needs.version.outputs.sha }}
+          PREPARE_SCRIPT: ${{ inputs.prepare_script }}
+        run: bash "$PREPARE_SCRIPT" "$TAG" "$BASE_SHA"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release-commit.bundle
+          if-no-files-found: error
+          overwrite: true
+      - name: Build and validate the unsigned IPA
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          IPA_NAME: ${{ inputs.app_name }}
+          BUILD_SCRIPT: ${{ inputs.build_script }}
+        run: bash "$BUILD_SCRIPT" "$RUNNER_TEMP/ipa" "$TAG"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.app_name }}-ipa
+          path: |
+            ${{ runner.temp }}/ipa/${{ inputs.app_name }}.ipa
+            ${{ runner.temp }}/ipa/altstore.json
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [version, build]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: release-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          fetch-depth: 0
+          token: ${{ steps.release-token.outputs.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}
+      - name: Push validated release commit
+        env:
+          RELEASE_SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          git fetch "$RUNNER_TEMP/release-commit.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_SHA"
+          git push origin "$RELEASE_SHA:refs/heads/master"
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.app_name }}-ipa
+          path: ${{ runner.temp }}/ipa
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes
+      - name: Publish new release with IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          SHA: ${{ needs.build.outputs.sha }}
+          IPA_NAME: ${{ inputs.app_name }}
+          PUBLISH_SCRIPT: ${{ inputs.publish_script }}
+        run: python3 "$PUBLISH_SCRIPT" "$TAG" "$RUNNER_TEMP/ipa/$IPA_NAME.ipa" "$SHA" --metadata "$RUNNER_TEMP/ipa/altstore.json" --notes "$RUNNER_TEMP/release-notes/release-notes.md"
+
+  sync-altstore:
+    runs-on: ubuntu-latest
+    needs: [version, publish]
+    if: vars.ALTSTORE_FEED_REPO != ''
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Parse AltStore repository
+        id: feed
+        env:
+          FEED_REPO: ${{ vars.ALTSTORE_FEED_REPO }}
+        run: scripts/parse-feed-repo.sh "$FEED_REPO"
+      - uses: actions/create-github-app-token@v3
+        id: feed-token
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ steps.feed.outputs.owner }}
+          repositories: ${{ steps.feed.outputs.repository }}
+          permission-contents: write
+      - name: Request an AltStore source sync
+        env:
+          GH_TOKEN: ${{ steps.feed-token.outputs.token }}
+          FEED_REPO: ${{ vars.ALTSTORE_FEED_REPO }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: gh api --method POST "repos/$FEED_REPO/dispatches" -f event_type=app-release -f "client_payload[repository]=$GITHUB_REPOSITORY" -f "client_payload[tag]=$TAG"

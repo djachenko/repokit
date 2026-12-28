@@ -20,6 +20,9 @@ source "$SCRIPT_DIR/scripts/repokore-env"
 # ── Parse .repokit state before any flags so --language can override ──────────
 
 LANGUAGE=""
+APP=false
+LANGUAGE_EXPLICIT=false
+APP_EXPLICIT=false
 FORCE_WORKFLOWS=false
 FORCE_PYPROJECT=false
 
@@ -28,7 +31,7 @@ FORCE_PYPROJECT=false
 AVAILABLE_LANGUAGES=$(ls "$SCRIPT_DIR/languages/")
 # Space-separated version for use in human-readable messages.
 # tr '\n' ' ' replaces every newline with a space.
-AVAILABLE_LANGUAGES_DISPLAY=$(echo "$AVAILABLE_LANGUAGES" | tr '\n' ' ')
+AVAILABLE_LANGUAGES_DISPLAY=$(printf "%s\nswift\n" "$AVAILABLE_LANGUAGES" | tr '\n' ' ')
 
 # .repokit is written at the end of every successful run, so its presence
 # means this is a re-run (update), not the first setup.
@@ -36,6 +39,9 @@ IS_FIRST_SETUP=true
 export IS_FIRST_SETUP
 if [[ -f .repokit ]]; then
   LANGUAGE=$("$REPOKORE" config get language)
+  if [[ "$LANGUAGE" == swift && $("$REPOKORE" config get app) == true ]]; then
+    APP=true
+  fi
   IS_FIRST_SETUP=false
 fi
 
@@ -54,7 +60,7 @@ while [[ $# -gt 0 ]]; do
     exit 0
     ;;
   --help | -h)
-    echo "Usage: repokit [--language <name>] [--force-workflows] [--force-pyproject]"
+    echo "Usage: repokit [--language <name>] [--app] [--force-workflows] [--force-pyproject]"
     echo ""
     echo "Initializes a GitHub repository in the current directory."
     echo ""
@@ -67,6 +73,7 @@ while [[ $# -gt 0 ]]; do
     echo "Options:"
     echo "  --language <name>    Language profile to use."
     echo "                       Available: $AVAILABLE_LANGUAGES_DISPLAY"
+    echo "  --app                Include the iOS app in a Swift package project."
     echo "  --force-workflows    Overwrite workflows even if not repokit-managed;"
     echo "                       commits under repokit authorship."
     echo "  --force-pyproject    Overwrite pyproject.toml even if it already exists;"
@@ -82,7 +89,13 @@ while [[ $# -gt 0 ]]; do
     ;;
   --language)
     LANGUAGE="$2"
+    LANGUAGE_EXPLICIT=true
     shift 2 # drop both the flag name and its value from the argument list
+    ;;
+  --app)
+    APP=true
+    APP_EXPLICIT=true
+    shift
     ;;
   --force-workflows)
     FORCE_WORKFLOWS=true
@@ -106,6 +119,46 @@ if [[ -z "$LANGUAGE" ]]; then
   exit 1
 fi
 
+# An explicit language switch starts a new profile unless --app was supplied.
+if [[ "$LANGUAGE_EXPLICIT" == true && "$LANGUAGE" != swift && "$APP_EXPLICIT" == false ]]; then
+  APP=false
+fi
+
+if [[ "$APP" == true && "$LANGUAGE" != swift ]]; then
+  echo "Error: --app requires --language swift." >&2
+  exit 1
+fi
+
+CONFIG_LANGUAGE=$LANGUAGE
+SWIFT_SCAFFOLD=none
+if [[ "$LANGUAGE" == swift ]]; then
+  swift_projects=$(find . -maxdepth 2 -name '*.xcodeproj' -type d -print)
+  if [[ "$APP" == true ]]; then
+    if [[ -f Package.swift && -n "$swift_projects" ]]; then
+      if [[ $(printf '%s\n' "$swift_projects" | wc -l) -ne 1 ]]; then
+        echo "Error: --app requires exactly one Xcode project within two levels." >&2
+        exit 1
+      fi
+    elif [[ ! -e Package.swift && -z "$swift_projects" ]]; then
+      SWIFT_SCAFFOLD=app
+    else
+      echo "Error: --app requires both a root Package.swift and an Xcode project, or an empty directory." >&2
+      exit 1
+    fi
+    LANGUAGE=swift-app
+  else
+    [[ -e Package.swift ]] || SWIFT_SCAFFOLD=package
+    LANGUAGE=swift-package
+  fi
+  if [[ "$SWIFT_SCAFFOLD" != none ]]; then
+    existing=$(find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .repokit ! -name .build -print)
+    if [[ -n "$existing" ]]; then
+      echo "Error: cannot create a Swift project in a non-empty directory: $existing" >&2
+      exit 1
+    fi
+  fi
+fi
+
 # Reject unknown language names before touching anything.
 # echo pipes the list into grep; grep -qx checks for an exact whole-line match
 # (-q = no output, just exit code; -x = the pattern must match the full line,
@@ -122,7 +175,7 @@ fi
 # empty variables.
 
 export SCRIPT_DIR
-export LANGUAGE
+export LANGUAGE APP CONFIG_LANGUAGE
 export REPO
 # Repo name = last component of the current directory path.
 # basename strips everything up to and including the last "/".
@@ -325,6 +378,23 @@ fi
 
 run_step 05_branch_prepare.sh
 
+# Generate only in an empty repository, on the setup branch.
+if [[ "$SWIFT_SCAFFOLD" == app && -f Package.swift ]]; then
+  if [[ -z $(find . -maxdepth 2 -name '*.xcodeproj' -type d -print -quit) ]]; then
+    echo "Error: setup branch has a package without an Xcode project." >&2
+    exit 1
+  fi
+  SWIFT_SCAFFOLD=none
+elif [[ "$SWIFT_SCAFFOLD" == package && -f Package.swift ]]; then
+  SWIFT_SCAFFOLD=none
+fi
+
+if [[ "$SWIFT_SCAFFOLD" == app ]]; then
+  bash "$SCRIPT_DIR/languages/swift-app/scaffold/create.sh"
+elif [[ "$SWIFT_SCAFFOLD" == package ]]; then
+  bash "$SCRIPT_DIR/languages/swift-package/scaffold/create.sh"
+fi
+
 # ── Write .repokit marker + update .gitignore ────────────────────────────────
 
 # If sensitive patterns were found during scan, commit them first as their own
@@ -341,7 +411,10 @@ fi
 # where it is. Language scripts add template_hash, and app_id is set by hand
 # after the user creates their GitHub App so the ruleset step can put it in
 # bypass_actors — neither must be lost on a re-run.
-"$REPOKORE" config set language "$LANGUAGE"
+"$REPOKORE" config set language "$CONFIG_LANGUAGE"
+if [[ "$CONFIG_LANGUAGE" == swift ]]; then
+  "$REPOKORE" config set app "$APP"
+fi
 "$REPOKORE" config set base_branch "$BASE_BRANCH"
 
 # Add .repokit to .gitignore if it isn't already listed there. Idempotent, and

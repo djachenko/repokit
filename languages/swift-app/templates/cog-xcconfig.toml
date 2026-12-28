@@ -1,0 +1,8 @@
+ignore_merge_commits = true
+
+pre_bump_hooks = [
+  "project=$(find . -maxdepth 2 -type d -name '*.xcodeproj'); file=$(dirname \"$project\")/Version.xcconfig; test -f \"$file\" && perl -pi -e 's/^(\\s*MARKETING_VERSION\\s*=\\s*).*/${1}{{version}}/' \"$file\"",
+]
+
+[changelog]
+authors = []

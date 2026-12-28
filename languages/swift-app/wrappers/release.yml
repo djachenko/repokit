@@ -10,5 +10,9 @@ permissions:
 
 jobs:
   release:
-    uses: djachenko/repokit/.github/workflows/swift-app-release.yml@{{VERSION}}
+    uses: djachenko/repokit/.github/workflows/swift-app-ipa-release.yml@{{VERSION}}
+    with:
+      # For products whose IPA name differs from the repository slug, set
+      # RELEASE_IPA_NAME as a repository variable and use that value here.
+      app_name: ${{ vars.RELEASE_IPA_NAME || '{{REPO}}' }}
     secrets: inherit

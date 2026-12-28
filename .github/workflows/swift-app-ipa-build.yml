@@ -1,0 +1,33 @@
+name: Swift app AltStore IPA
+
+on:
+  workflow_call:
+    inputs:
+      app_name:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build unsigned IPA and metadata
+        env:
+          VERSION: ${{ inputs.version }}
+          IPA_NAME: ${{ inputs.app_name }}
+          BUILD_SCRIPT: scripts/build-release-ipa.sh
+        run: bash "$BUILD_SCRIPT" "$RUNNER_TEMP/ipa" "$VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.app_name }}-ipa
+          path: |
+            ${{ runner.temp }}/ipa/${{ inputs.app_name }}.ipa
+            ${{ runner.temp }}/ipa/altstore.json
+          if-no-files-found: error

@@ -1,0 +1,19 @@
+name: Build AltStore IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (for example 0.1.0)
+        required: true
+        default: 0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: djachenko/repokit/.github/workflows/swift-app-ipa-build.yml@{{VERSION}}
+    with:
+      app_name: ${{ vars.RELEASE_IPA_NAME || '{{REPO}}' }}
+      version: ${{ inputs.version }}

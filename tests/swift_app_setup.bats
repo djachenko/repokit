@@ -11,6 +11,13 @@ setup() {
   setup_repo
 }
 
+steps() {
+  local step
+  for step in "$@"; do
+    run_step "$step"
+  done
+}
+
 swift_app_setup() {
   bash "$SCRIPT_DIR/languages/swift-app/06_language_setup.sh"
 }
@@ -40,10 +47,40 @@ EOF
   [ "$status" -eq 0 ]
 
   for file in App/.swiftlint_base.yml App/.swiftlint.yml App/AppTests/.swiftlint.yml \
-    App/Core/Tests/CoreTests/.swiftlint.yml cog.toml .claude/skills/repokit.md .gitignore; do
+    App/Core/Tests/CoreTests/.swiftlint.yml cog.toml AGENTS.md .gitignore \
+    scripts/release.py scripts/update_version.py scripts/prepare-release.sh scripts/build-ipa.sh \
+    scripts/build-release-ipa.sh scripts/validate_ipa.py scripts/altstore_metadata.py \
+    scripts/publish_ipa.py scripts/parse-feed-repo.sh scripts/altstore-entitlements.json; do
     [ -f "$file" ]
     [ "$(last_author "$file")" = repokit@djachenko ]
   done
+}
+
+@test "AltStore repository parser passes owner and repository as separate outputs" {
+  export GITHUB_OUTPUT="$BATS_TEST_TMPDIR/github-output"
+  : > "$GITHUB_OUTPUT"
+
+  run bash "$SCRIPT_DIR/languages/swift-app/templates/scripts/parse-feed-repo.sh" owner/custom-feed
+  [ "$status" -eq 0 ]
+  [ "$(cat "$GITHUB_OUTPUT")" = $'owner=owner\nrepository=custom-feed' ]
+
+  run bash "$SCRIPT_DIR/languages/swift-app/templates/scripts/parse-feed-repo.sh" owner/a.b_feed
+  [ "$status" -eq 0 ]
+  [ "$(tail -2 "$GITHUB_OUTPUT")" = $'owner=owner\nrepository=a.b_feed' ]
+
+  run bash "$SCRIPT_DIR/languages/swift-app/templates/scripts/parse-feed-repo.sh" owner/nested/repo
+  [ "$status" -ne 0 ]
+}
+
+@test "swift app wrappers expose release IPA and manual AltStore build" {
+  make_app
+
+  steps 06_workflows.sh
+
+  grep -q 'swift-app-ipa-release.yml@master' .github/workflows/release.yml
+  grep -q 'workflow_dispatch:' .github/workflows/altstore.yml
+  grep -q 'swift-app-ipa-build.yml@master' .github/workflows/altstore.yml
+  grep -q 'app_name:.*RELEASE_IPA_NAME' .github/workflows/release.yml
 }
 
 @test "a re-run adds no commits" {
@@ -135,4 +172,34 @@ EOF
 
   [ "$(grep -c 'MARKETING_VERSION = 1.2.3;' App/App.xcodeproj/project.pbxproj)" -eq 2 ]
   grep -qx 'CURRENT_PROJECT_VERSION = 1;' App/App.xcodeproj/project.pbxproj
+}
+
+@test "version updater supports one Version.xcconfig and increments an optional build number" {
+  make_app
+  mkdir -p App/App.xcodeproj
+  printf 'MARKETING_VERSION = 0.1.0\nCURRENT_PROJECT_VERSION = 7\n' > App/Version.xcconfig
+
+  run python3 "$SCRIPT_DIR/languages/swift-app/templates/scripts/update_version.py" 1.2.3
+  [ "$status" -eq 0 ]
+  [ "$(cat App/Version.xcconfig)" = $'MARKETING_VERSION = 1.2.3\nCURRENT_PROJECT_VERSION = 8' ]
+}
+
+@test "version updater supports project settings with repeated build configurations" {
+  make_app
+  printf 'CURRENT_PROJECT_VERSION = 1;\n' >> App/App.xcodeproj/project.pbxproj
+
+  run python3 "$SCRIPT_DIR/languages/swift-app/templates/scripts/update_version.py" 1.2.3
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'MARKETING_VERSION = 1.2.3;' App/App.xcodeproj/project.pbxproj)" -eq 2 ]
+  [ "$(grep -c 'CURRENT_PROJECT_VERSION = 2;' App/App.xcodeproj/project.pbxproj)" -eq 2 ]
+}
+
+@test "version updater rejects ambiguous project settings" {
+  make_app
+  mkdir Other.xcodeproj
+  echo 'MARKETING_VERSION = 0.1.0;' > Other.xcodeproj/project.pbxproj
+
+  run python3 "$SCRIPT_DIR/languages/swift-app/templates/scripts/update_version.py" 1.2.3
+  [ "$status" -ne 0 ]
+  output_has "Expected one project.pbxproj, found 2"
 }
