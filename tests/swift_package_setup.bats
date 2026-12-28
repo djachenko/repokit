@@ -19,7 +19,7 @@ swift_setup() {
   run swift_setup
   [ "$status" -eq 0 ]
 
-  for file in .swiftlint_base.yml Tests/.swiftlint.yml cog.toml .claude/skills/repokit.md .swiftlint.yml .gitignore; do
+  for file in .swiftlint_base.yml Tests/.swiftlint.yml cog.toml AGENTS.md .swiftlint.yml .gitignore; do
     [ -f "$file" ]
     [ "$(last_author "$file")" = repokit@djachenko ]
   done
@@ -68,15 +68,15 @@ swift_setup() {
   output_has "parent_config: .swiftlint_base.yml"
 }
 
-@test "a gitignored skill is written but not committed, and the run goes on" {
-  echo ".claude/" > .gitignore
+@test "a gitignored AGENTS file is written but not committed, and the run goes on" {
+  echo "AGENTS.md" > .gitignore
   git add .gitignore
-  git commit -qm "chore: ignore .claude"
+  git commit -qm "chore: ignore Codex guidance"
 
   run swift_setup
   [ "$status" -eq 0 ]
-  [ -f .claude/skills/repokit.md ]
-  [ "$(git ls-files .claude | wc -l)" -eq 0 ]
+  [ -f AGENTS.md ]
+  [ "$(git ls-files AGENTS.md | wc -l)" -eq 0 ]
   [ "$(last_author cog.toml)" = repokit@djachenko ]
 }
 

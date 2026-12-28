@@ -23,8 +23,8 @@ sync_tooling() {
       --skip-hint "delete it and re-run to take the new version" \
       "${templates[$i]}" "$dest")
 
-    # A gitignored path (.claude/ often is) stays written but unstaged: git add
-    # refuses ignored paths, and under set -e that would end the run.
+    # A gitignored destination stays written but unstaged: git add refuses it,
+    # and under set -e that would end the run.
     if [[ -n "$wrote" ]] && ! git check-ignore -q "$dest"; then
       git add "$dest"
       written+=("$dest")

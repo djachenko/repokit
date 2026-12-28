@@ -1,0 +1,32 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+  A00000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = A00000000000000000000011; buildPhases = (A00000000000000000000004, A00000000000000000000005,); buildRules = (); dependencies = (); name = __APP__; packageProductDependencies = (A00000000000000000000009,); productName = __APP__; productReference = A00000000000000000000003; productType = "com.apple.product-type.application"; };
+  A00000000000000000000002 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1500; }; buildConfigurationList = A00000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A00000000000000000000006; packageReferences = (A00000000000000000000008,); productRefGroup = A00000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (A00000000000000000000001,); };
+  A00000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = __APP__.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  A00000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000C,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A0000000000000000000000D,); runOnlyForDeploymentPostprocessing = 0; };
+  A00000000000000000000006 = {isa = PBXGroup; children = (A0000000000000000000000A, A0000000000000000000000B, A00000000000000000000016, A00000000000000000000017, A00000000000000000000018, A00000000000000000000019, A00000000000000000000007,); sourceTree = "<group>"; };
+  A00000000000000000000007 = {isa = PBXGroup; children = (A00000000000000000000003,); name = Products; sourceTree = "<group>"; };
+  A00000000000000000000008 = {isa = XCLocalSwiftPackageReference; relativePath = ..; };
+  A00000000000000000000009 = {isa = XCSwiftPackageProductDependency; package = A00000000000000000000008; productName = __NAME__Module; };
+  A0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = __APP__.swift; sourceTree = "<group>"; };
+  A0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+  A0000000000000000000000C = {isa = PBXBuildFile; fileRef = A0000000000000000000000A; };
+  A0000000000000000000000D = {isa = PBXBuildFile; productRef = A00000000000000000000009; };
+  A00000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configurations/Common.xcconfig; sourceTree = "<group>"; };
+  A00000000000000000000017 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configurations/Debug.xcconfig; sourceTree = "<group>"; };
+  A00000000000000000000018 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configurations/Release.xcconfig; sourceTree = "<group>"; };
+  A00000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Configurations/App.xcconfig; sourceTree = "<group>"; };
+  A00000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000012, A00000000000000000000013,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000011 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000014, A00000000000000000000015,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  A00000000000000000000012 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000017; buildSettings = {}; name = Debug; };
+  A00000000000000000000013 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000018; buildSettings = {}; name = Release; };
+  A00000000000000000000014 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000019; buildSettings = {}; name = Debug; };
+  A00000000000000000000015 = {isa = XCBuildConfiguration; baseConfigurationReference = A00000000000000000000019; buildSettings = {}; name = Release; };
+ };
+ rootObject = A00000000000000000000002;
+}
